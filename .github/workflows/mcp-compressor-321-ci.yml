@@ -1,0 +1,28 @@
+name: Prompt metadata regression
+on:
+  push:
+    branches: ['tmp/ci-*']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: astral-sh/setup-uv@v8.0.0
+      - name: Confirm the regression fails on the base
+        shell: bash
+        run: |
+          set +e
+          uv run --isolated --no-project --python 3.12 --with 'mcp==2.2.0' --with 'pytest==9.0.2' --with 'pytest-asyncio==1.3.0' python -m pytest tests/test_sdk_v2_protocol.py -q -k test_sdk_v2_resources_and_prompts_preserve_baseline_content 2>&1 | tee /tmp/baseline.log
+          result=${PIPESTATUS[0]}
+          set -e
+          test "$result" -eq 1
+          grep -q 'AssertionError' /tmp/baseline.log
+          grep -q 'FAILED tests/test_sdk_v2_protocol.py::test_sdk_v2_resources_and_prompts_preserve_baseline_content' /tmp/baseline.log
+      - name: Apply fix and run protocol tests
+        run: |
+          git apply .github/prompt-metadata-fix.patch
+          uv run --isolated --no-project --python 3.12 --with 'mcp==2.2.0' --with 'pytest==9.0.2' --with 'pytest-asyncio==1.3.0' python -m pytest tests/test_sdk_v2_protocol.py -q

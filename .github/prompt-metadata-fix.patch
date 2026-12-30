@@ -1,0 +1,56 @@
+diff --git a/crates/mcp-compressor-core/src/server/compressed.rs b/crates/mcp-compressor-core/src/server/compressed.rs
+index 7cc68ca..abfada0 100644
+--- a/crates/mcp-compressor-core/src/server/compressed.rs
++++ b/crates/mcp-compressor-core/src/server/compressed.rs
+@@ -7,7 +7,7 @@
+ use rmcp::model::{
+     CallToolRequest, CallToolRequestParams, CallToolResult, ClientRequest, ContentBlock,
+     GetPromptRequest, GetPromptRequestParams, GetPromptResult, ReadResourceRequest,
+-    ReadResourceRequestParams, RequestMetaObject, ResourceContents, ServerResult,
++    Prompt, ReadResourceRequestParams, RequestMetaObject, ResourceContents, ServerResult,
+ };
+ use rmcp::service::PeerRequestOptions;
+ use serde::{Deserialize, Serialize};
+@@ -589,6 +589,13 @@ impl CompressedServer {
+             .collect())
+     }
+ 
++    pub(crate) fn frontend_prompts(&self) -> Vec<Prompt> {
++        self.backends
++            .iter()
++            .flat_map(|backend| backend.prompts.iter().cloned())
++            .collect()
++    }
++
+     /// Fetch a prompt from the backend that owns it.
+     pub async fn get_prompt(
+         &self,
+diff --git a/crates/mcp-compressor-core/src/server/registration.rs b/crates/mcp-compressor-core/src/server/registration.rs
+index d217aa2..fadce57 100644
+--- a/crates/mcp-compressor-core/src/server/registration.rs
++++ b/crates/mcp-compressor-core/src/server/registration.rs
+@@ -6,7 +6,7 @@ use rmcp::handler::server::ServerHandler;
+ use rmcp::model::{
+     CacheScope, CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorCode,
+     GetPromptRequestParams, GetPromptResponse, Implementation, InitializeResult, ListPromptsResult,
+-    ListResourcesResult, ListToolsResult, PaginatedRequestParams, Prompt, ProtocolVersion,
++    ListResourcesResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
+     ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, Resource,
+     ResourceContents, ResultType, ServerCapabilities, Tool,
+ };
+@@ -126,14 +126,7 @@ impl ServerHandler for FrontendServer {
+         _request: Option<PaginatedRequestParams>,
+         context: RequestContext<RoleServer>,
+     ) -> Result<ListPromptsResult, McpError> {
+-        let prompts = self
+-            .compressed
+-            .list_prompts()
+-            .await
+-            .map_err(mcp_error)?
+-            .into_iter()
+-            .map(|name| Prompt::new(name, Option::<String>::None, None))
+-            .collect();
++        let prompts = self.compressed.frontend_prompts();
+         let result = ListPromptsResult::with_all_items(prompts);
+         Ok(if modern_request(&context) {
+             result.with_ttl_ms(0).with_cache_scope(CacheScope::Private)
